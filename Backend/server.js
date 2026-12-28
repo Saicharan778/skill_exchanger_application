@@ -1,0 +1,58 @@
+import "dotenv/config";
+
+import express from "express";
+import cors from "cors";
+import cookieParser from "cookie-parser";
+import helmet from "helmet";
+
+import connectDB from "./config/db.js";
+import authRoutes from "./routes/authRoutes.js";
+import userRoutes from "./routes/userRoutes.js";
+
+const app = express();
+
+// Security middleware
+app.use(helmet());
+
+// CORS configuration
+app.use(cors({
+    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    credentials: true
+}));
+
+// Request parsing
+app.use(express.json());
+app.use(cookieParser());
+
+// API routes
+app.use("/api/auth", authRoutes);
+app.use("/api/users", userRoutes);
+// Health check
+app.get("/", (req, res) => {
+    res.status(200).json({
+        message: "Skill Exchanger API is running"
+    });
+});
+
+const PORT = process.env.PORT || 5001;
+
+const startServer = async () => {
+    if (!process.env.MONGO_URI) {
+        console.error("MONGO_URI is missing in .env");
+        process.exit(1);
+    }
+
+    if (!process.env.JWT_ACCESS_SECRET ||
+        process.env.JWT_ACCESS_SECRET === "REPLACE_WITH_RANDOM_SECRET") {
+        console.error("Please configure JWT_ACCESS_SECRET in .env");
+        process.exit(1);
+    }
+
+    await connectDB();
+
+    app.listen(PORT, () => {
+        console.log(`Server running on port ${PORT}`);
+    });
+};
+
+startServer();
