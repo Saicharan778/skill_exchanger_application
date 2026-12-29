@@ -1,4 +1,4 @@
-
+// Backend/models/User.js
 import mongoose from "mongoose";
 
 const userSchema = new mongoose.Schema(
@@ -47,6 +47,11 @@ const userSchema = new mongoose.Schema(
         },
 
         profileImage: {
+            type: String,
+            default: ""
+        },
+
+        profileImagePublicId: {
             type: String,
             default: ""
         },
