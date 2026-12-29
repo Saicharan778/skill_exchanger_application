@@ -1,3 +1,4 @@
+
 import bcrypt from "bcryptjs";
 
 import User from "../models/User.js";
@@ -153,7 +154,9 @@ const resetPassword = async (req, res) => {
         const hashedPassword = await bcrypt.hash(newPassword, 12);
 
         user.password = hashedPassword;
-        user.authProvider = user.googleId ? "both" : "local";
+        user.authProvider = (user.googleId || user.firebaseUid)
+            ? "both"
+            : "local";
 
         await user.save();
 

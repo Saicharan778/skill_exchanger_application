@@ -1,10 +1,9 @@
-
 import express from "express";
 
 import {
     register,
     login,
-    googleLogin,
+    firebaseLogin,
     refreshAccessToken,
     logout,
     getMe
@@ -27,8 +26,8 @@ router.post("/register", loginLimiter, register);
 // User login
 router.post("/login", loginLimiter, login);
 
-// Google login
-router.post("/google", loginLimiter, googleLogin);
+// Firebase Google login
+router.post("/firebase", loginLimiter, firebaseLogin);
 
 // Refresh access token
 router.post("/refresh", refreshAccessToken);

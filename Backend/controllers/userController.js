@@ -1,3 +1,4 @@
+
 import bcrypt from "bcryptjs";
 import { randomUUID } from "crypto";
 
@@ -177,7 +178,6 @@ const uploadProfilePhoto = async (req, res) => {
 
         await user.save();
 
-        // Delete the previous image after the new image is saved
         if (oldPublicId && oldPublicId !== uploadedImage.public_id) {
             try {
                 await deleteProfileImage(oldPublicId);
@@ -202,7 +202,6 @@ const uploadProfilePhoto = async (req, res) => {
     } catch (error) {
         console.error("Profile image upload error:", error.message);
 
-        // Clean up the newly uploaded image if saving the user failed
         if (uploadedImage?.public_id) {
             try {
                 await deleteProfileImage(uploadedImage.public_id);
@@ -320,7 +319,10 @@ const changePassword = async (req, res) => {
         }
 
         user.password = await bcrypt.hash(newPassword, 12);
-        user.authProvider = user.googleId ? "both" : "local";
+
+        user.authProvider = (user.googleId || user.firebaseUid)
+            ? "both"
+            : "local";
 
         await user.save();
 

@@ -1,4 +1,4 @@
-// Backend/models/User.js
+
 import mongoose from "mongoose";
 
 const userSchema = new mongoose.Schema(
@@ -40,9 +40,15 @@ const userSchema = new mongoose.Schema(
             sparse: true
         },
 
+        firebaseUid: {
+            type: String,
+            unique: true,
+            sparse: true
+        },
+
         authProvider: {
             type: String,
-            enum: ["local", "google", "both"],
+            enum: ["local", "google", "firebase", "both"],
             default: "local"
         },
 

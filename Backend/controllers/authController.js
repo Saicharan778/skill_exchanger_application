@@ -1,15 +1,19 @@
 
 import bcrypt from "bcryptjs";
-import { OAuth2Client } from "google-auth-library";
+
+import { getAuth } from "firebase-admin/auth";
+
 import User from "../models/User.js";
 import RefreshSession from "../models/RefreshSession.js";
+
 import {
     generateAccessToken,
     generateRefreshToken,
     hashRefreshToken
 } from "../utils/generateTokens.js";
 
-const googleClient = new OAuth2Client();
+import "../config/firebase.js";
+
 
 const cookieOptions = () => ({
     httpOnly: true,
@@ -18,6 +22,7 @@ const cookieOptions = () => ({
     path: "/api/auth",
     maxAge: Number(process.env.REFRESH_TOKEN_EXPIRES_DAYS || 7) * 24 * 60 * 60 * 1000
 });
+
 
 const createSession = async (user, res) => {
     const refreshToken = generateRefreshToken();
@@ -36,6 +41,7 @@ const createSession = async (user, res) => {
 
     return generateAccessToken(user);
 };
+
 
 const sendAuthResponse = async (user, res, statusCode = 200) => {
     const accessToken = await createSession(user, res);
@@ -58,6 +64,36 @@ const sendAuthResponse = async (user, res, statusCode = 200) => {
     });
 };
 
+
+// Generate a unique username for Firebase users
+const generateUniqueUsername = async (email) => {
+    let baseUsername = email
+        .split("@")[0]
+        .toLowerCase()
+        .replace(/[^a-z0-9_]/g, "_")
+        .replace(/_+/g, "_")
+        .replace(/^_+|_+$/g, "");
+
+    if (baseUsername.length < 3) {
+        baseUsername = `user_${baseUsername}`;
+    }
+
+    baseUsername = baseUsername.slice(0, 25);
+
+    let username = baseUsername;
+    let counter = 1;
+
+    while (await User.exists({ username })) {
+        const suffix = `_${counter}`;
+        username = `${baseUsername.slice(0, 30 - suffix.length)}${suffix}`;
+        counter++;
+    }
+
+    return username;
+};
+
+
+// Register using email and password
 const register = async (req, res) => {
     try {
         const { username, fullName, email, password } = req.body;
@@ -130,6 +166,8 @@ const register = async (req, res) => {
     }
 };
 
+
+// Login using email and password
 const login = async (req, res) => {
     try {
         const { email, password } = req.body;
@@ -178,91 +216,116 @@ const login = async (req, res) => {
     }
 };
 
-const googleLogin = async (req, res) => {
+
+// Login using Firebase Google Authentication
+const firebaseLogin = async (req, res) => {
     try {
         const { idToken } = req.body;
 
-        if (!idToken) {
+        if (!idToken || typeof idToken !== "string") {
             return res.status(400).json({
-                message: "Google ID token is required"
+                message: "Firebase ID token is required"
             });
         }
 
-        const ticket = await googleClient.verifyIdToken({
-            idToken,
-            audience: process.env.GOOGLE_CLIENT_ID
-        });
+        let decodedToken;
 
-        const payload = ticket.getPayload();
+        try {
+            decodedToken = await getAuth().verifyIdToken(idToken);
+        } catch (tokenError) {
+            console.error("Firebase token verification error:", tokenError.message);
 
-        if (!payload || !payload.email || !payload.email_verified) {
             return res.status(401).json({
-                message: "Google account verification failed"
+                message: "Invalid or expired Firebase token"
             });
         }
 
-        const email = payload.email.toLowerCase();
+        const {
+            uid,
+            email,
+            email_verified,
+            name,
+            picture
+        } = decodedToken;
+
+        if (!email || !email_verified) {
+            return res.status(403).json({
+                message: "A verified Google email address is required"
+            });
+        }
+
+        const cleanEmail = email.trim().toLowerCase();
 
         let user = await User.findOne({
-            googleId: payload.sub
-        });
+            firebaseUid: uid
+        }).select("+password");
 
         if (!user) {
-            user = await User.findOne({ email }).select("+password");
-
-            if (user) {
-                user.googleId = payload.sub;
-                user.authProvider = user.password ? "both" : "google";
-
-                if (!user.isEmailVerified) {
-                    user.isEmailVerified = true;
-                }
-
-                await user.save();
-            } else {
-                const baseUsername = email.split("@")[0]
-                    .replace(/[^a-z0-9_]/g, "")
-                    .slice(0, 20) || "user";
-
-                let username = `${baseUsername}_${Math.floor(
-                    1000 + Math.random() * 9000
-                )}`;
-
-                while (await User.exists({ username })) {
-                    username = `${baseUsername}_${Math.floor(
-                        1000 + Math.random() * 9000
-                    )}`;
-                }
-
-                user = await User.create({
-                    username,
-                    fullName: payload.name || baseUsername,
-                    email,
-                    googleId: payload.sub,
-                    authProvider: "google",
-                    profileImage: payload.picture || "",
-                    isEmailVerified: true
-                });
-            }
+            user = await User.findOne({
+                email: cleanEmail
+            }).select("+password");
         }
 
-        if (!user.isActive) {
-            return res.status(403).json({
-                message: "Your account is inactive"
+        if (user) {
+            if (!user.isActive) {
+                return res.status(403).json({
+                    message: "Your account is inactive"
+                });
+            }
+
+            if (user.firebaseUid && user.firebaseUid !== uid) {
+                return res.status(409).json({
+                    message: "This account is already linked to another Firebase account"
+                });
+            }
+
+            user.firebaseUid = uid;
+            user.isEmailVerified = true;
+
+            user.authProvider = (
+                user.password || user.googleId
+            ) ? "both" : "firebase";
+
+            if (!user.profileImage && picture) {
+                user.profileImage = picture;
+            }
+
+            await user.save();
+
+        } else {
+            const username = await generateUniqueUsername(cleanEmail);
+
+            user = await User.create({
+                username,
+                fullName: name || cleanEmail.split("@")[0],
+                email: cleanEmail,
+                firebaseUid: uid,
+                authProvider: "firebase",
+                profileImage: picture || "",
+                isEmailVerified: true,
+                role: "USER"
             });
         }
 
         return sendAuthResponse(user, res);
 
     } catch (error) {
-        console.error("Google login error:", error.message);
+        console.error("Firebase login error:", error.message);
 
-        return res.status(401).json({
-            message: "Google authentication failed"
+        if (error.code === 11000) {
+            return res.status(409).json({
+                message: "An account with these details already exists"
+            });
+        }
+
+        return res.status(500).json({
+            message: "Firebase login failed"
         });
     }
 };
 
+
+// Refresh access token
 const refreshAccessToken = async (req, res) => {
     try {
         const refreshToken = req.cookies.refreshToken;
@@ -328,6 +391,8 @@ const refreshAccessToken = async (req, res) => {
     }
 };
 
+
+// Logout
 const logout = async (req, res) => {
     try {
         const refreshToken = req.cookies.refreshToken;
@@ -353,6 +418,8 @@ const logout = async (req, res) => {
     }
 };
 
+
+// Get current user
 const getMe = async (req, res) => {
     return res.status(200).json({
         user: {
@@ -370,10 +437,11 @@ const getMe = async (req, res) => {
     });
 };
 
+
 export {
     register,
     login,
-    googleLogin,
+    firebaseLogin,
     refreshAccessToken,
     logout,
     getMe
