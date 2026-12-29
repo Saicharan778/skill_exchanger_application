@@ -1,61 +1,65 @@
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { apiRequest, AUTH_ENDPOINTS } from "../services/api";
-import "./ForgotPassword.css";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { authApi } from "../services/api";
 import "./ResetPassword.css";
 
 export default function ResetPassword() {
-  const [params] = useSearchParams();
-  const token = params.get("token") || params.get("resetToken") || "";
-  const [password, setPassword] = useState("");
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [email, setEmail] = useState(searchParams.get("email") || "");
+  const [otp, setOtp] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
-  const navigate = useNavigate();
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState(location.state?.notice || "");
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    setError(""); setSuccess("");
-    if (!token) return setError("The password reset link is missing its token. Please request a new link.");
-    if (password.length < 8) return setError("Password must contain at least 8 characters.");
-    if (password !== confirmPassword) return setError("Passwords do not match.");
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    setMessage("");
+    if (!/^\d{6}$/.test(otp)) return setError("Enter the 6-digit verification code.");
+    if (newPassword.length < 8 || newPassword.length > 72) return setError("Password must contain between 8 and 72 characters.");
+    if (newPassword !== confirmPassword) return setError("Passwords do not match.");
 
-    setLoading(true);
     try {
-      const data = await apiRequest(AUTH_ENDPOINTS.resetPassword, {
-        method: "POST", auth: false,
-        body: JSON.stringify({ token, newPassword: password }),
-      });
-      setSuccess(data.message || "Your password has been reset successfully.");
-      setTimeout(() => navigate("/signin", { replace: true }), 1200);
+      setLoading(true);
+      const data = await authApi.resetPassword({ email: email.trim(), otp, newPassword });
+      setMessage(data.message || "Password reset successfully. Please sign in.");
+      setTimeout(() => navigate("/signin", { replace: true }), 1400);
     } catch (err) {
-      setError(err.message || "Unable to reset your password. The link may have expired.");
-    } finally { setLoading(false); }
+      setError(err.message || "Password reset failed. Request a new code if it has expired.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div className="forgot-page">
-      <section className="forgot-brand-panel">
-        <div className="forgot-brand-header"><div className="forgot-brand-logo"><svg viewBox="0 0 54 54" aria-hidden="true"><path d="M16 29c13-1 22-8 24-20-13 1-22 8-24 20Zm0 0c0 11 6 18 17 19" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" /></svg></div><span>Skill Exchanger</span></div>
-        <div className="forgot-brand-content"><h1>Learn together.<br />Grow together.</h1><p>Share what you know. Discover what you can learn.</p>
-          <div className="forgot-illustration"><div className="forgot-person person-one"><div className="person-hair" /><div className="person-face" /><div className="person-body" /></div><div className="exchange-label">EXCHANGE</div><div className="exchange-arrow"><span /></div><div className="forgot-person person-two"><div className="person-hair" /><div className="person-face" /><div className="person-body" /></div></div>
-        </div>
-        <p className="forgot-brand-footer">A community built on curiosity and collaboration.</p>
-      </section>
-      <section className="forgot-card"><div className="forgot-card-content">
-        <h2>Choose a new password</h2>
-        <p className="forgot-description">Create a new password for your Skill Exchanger account.</p>
+    <main className="reset-page">
+      <section className="reset-card">
+        <div className="reset-brand-mark">SE</div>
+        <h1>Set a new password</h1>
+        <p className="reset-description">Enter the verification code sent to your email and choose a new password.</p>
         <form onSubmit={handleSubmit}>
-          <div className="forgot-form-group"><label htmlFor="new-password">New password</label><div className="reset-password-field"><input id="new-password" type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter new password" autoComplete="new-password" minLength={8} required /><button type="button" onClick={() => setShowPassword((value) => !value)}>{showPassword ? "Hide" : "Show"}</button></div></div>
-          <div className="forgot-form-group reset-confirm-group"><label htmlFor="confirm-new-password">Confirm new password</label><input id="confirm-new-password" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Re-enter new password" autoComplete="new-password" minLength={8} required /></div>
-          {error && <p className="forgot-error" role="alert">{error}</p>}
-          {success && <p className="forgot-success" role="status">{success}</p>}
-          <button type="submit" className="forgot-submit-btn" disabled={loading}>{loading ? "Updating..." : "Reset Password"}</button>
+          <label htmlFor="reset-email">Email address</label>
+          <input id="reset-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required />
+          <label htmlFor="reset-otp">6-digit verification code</label>
+          <input id="reset-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Enter OTP" required />
+          <label htmlFor="new-password">New password</label>
+          <div className="reset-password-wrap">
+            <input id="new-password" type={showPassword ? "text" : "password"} minLength={8} maxLength={72} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="At least 8 characters" required />
+            <button type="button" onClick={() => setShowPassword((v) => !v)}>{showPassword ? "Hide" : "Show"}</button>
+          </div>
+          <label htmlFor="confirm-new-password">Confirm new password</label>
+          <input id="confirm-new-password" type="password" minLength={8} maxLength={72} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Re-enter new password" required />
+          {error && <p className="reset-error" role="alert">{error}</p>}
+          {message && <p className="reset-success" role="status">{message}</p>}
+          <button className="reset-submit" type="submit" disabled={loading}>{loading ? "Updating..." : "Reset Password"}</button>
         </form>
-        <p className="forgot-back-link"><Link to="/signin">Back to sign in</Link></p>
-      </div></section>
-    </div>
+        <p className="reset-back"><Link to="/forgot-password">Request another code</Link> · <Link to="/signin">Back to sign in</Link></p>
+      </section>
+    </main>
   );
 }

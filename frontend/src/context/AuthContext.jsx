@@ -1,49 +1,121 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { authApi, setAccessToken } from "../services/api";
 
 const AuthContext = createContext(null);
-const TOKEN_KEY = "skill_exchanger_token";
-const USER_KEY = "skill_exchanger_user";
-
-function readStoredValue(key) {
-  return sessionStorage.getItem(key) || localStorage.getItem(key);
-}
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => readStoredValue(TOKEN_KEY));
-  const [user, setUser] = useState(() => {
-    try { return JSON.parse(readStoredValue(USER_KEY) || "null"); }
-    catch { return null; }
-  });
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  const saveSession = (newToken, newUser = null, rememberMe = false) => {
-    if (!newToken) throw new Error("The login response did not contain a token.");
-    const storage = rememberMe ? localStorage : sessionStorage;
-    const otherStorage = rememberMe ? sessionStorage : localStorage;
-    storage.setItem(TOKEN_KEY, newToken);
-    if (newUser) storage.setItem(USER_KEY, JSON.stringify(newUser));
-    else storage.removeItem(USER_KEY);
-    otherStorage.removeItem(TOKEN_KEY);
-    otherStorage.removeItem(USER_KEY);
-    setToken(newToken);
-    setUser(newUser);
-  };
-
-  const clearSession = () => {
-    sessionStorage.removeItem(TOKEN_KEY);
-    sessionStorage.removeItem(USER_KEY);
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
-    setToken(null);
-    setUser(null);
-  };
-
-  useEffect(() => {
-    const handleUnauthorized = () => clearSession();
-    window.addEventListener("auth:unauthorized", handleUnauthorized);
-    return () => window.removeEventListener("auth:unauthorized", handleUnauthorized);
+  const establishSession = useCallback((data) => {
+    if (!data?.accessToken) {
+      throw new Error("The server did not return an access token.");
+    }
+    setAccessToken(data.accessToken);
+    if (data.user) setUser(data.user);
+    return data.user;
   }, []);
 
-  const value = useMemo(() => ({ token, user, isAuthenticated: Boolean(token), saveSession, clearSession }), [token, user]);
+  const signIn = useCallback(
+    async (email, password) => {
+      const data = await authApi.login({ email, password });
+      establishSession(data);
+      return data.user;
+    },
+    [establishSession],
+  );
+
+  const signInWithFirebase = useCallback(
+    async (idToken) => {
+      const data = await authApi.firebaseLogin(idToken);
+      establishSession(data);
+      return data.user;
+    },
+    [establishSession],
+  );
+
+  const signUp = useCallback(
+    async (payload) => {
+      const data = await authApi.register(payload);
+      establishSession(data);
+      return data.user;
+    },
+    [establishSession],
+  );
+
+  const signOut = useCallback(async () => {
+    try {
+      await authApi.logout();
+    } finally {
+      setAccessToken(null);
+      setUser(null);
+    }
+  }, []);
+
+  const refreshSession = useCallback(async () => {
+    const refreshed = await authApi.refresh();
+    if (!refreshed?.accessToken) {
+      throw new Error("Could not refresh the session.");
+    }
+    setAccessToken(refreshed.accessToken);
+    const profile = await authApi.me();
+    setUser(profile.user);
+    return profile.user;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    const restore = async () => {
+      try {
+        const refreshed = await authApi.refresh();
+        if (!refreshed?.accessToken) throw new Error("No active session");
+        setAccessToken(refreshed.accessToken);
+        const profile = await authApi.me();
+        if (active) setUser(profile.user);
+      } catch {
+        setAccessToken(null);
+        if (active) setUser(null);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    restore();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      user,
+      loading,
+      isAuthenticated: Boolean(user),
+      signIn,
+      signInWithFirebase,
+      signUp,
+      signOut,
+      refreshSession,
+    }),
+    [
+      user,
+      loading,
+      signIn,
+      signInWithFirebase,
+      signUp,
+      signOut,
+      refreshSession,
+    ],
+  );
+
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

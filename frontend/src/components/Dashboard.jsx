@@ -1,28 +1,20 @@
-import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { apiRequest, AUTH_ENDPOINTS } from "../services/api";
 
 export default function Dashboard() {
-  const { user, clearSession } = useAuth();
-  const navigate = useNavigate();
+  const { user, signOut } = useAuth();
 
   const handleLogout = async () => {
-    try {
-      await apiRequest(AUTH_ENDPOINTS.logout, { method: "POST" });
-    } catch (error) {
-      // Clear the local session even if the optional backend logout request fails.
-      console.warn("Backend logout request failed:", error.message);
-    } finally {
-      clearSession();
-      navigate("/signin", { replace: true });
-    }
+    await signOut();
+    window.location.assign("/signin");
   };
 
   return (
-    <main style={{ minHeight: "100vh", padding: "48px", fontFamily: "Inter, Arial, sans-serif" }}>
-      <h1>Welcome to Skill Exchanger{user?.fullName ? `, ${user.fullName}` : ""}!</h1>
-      <p>Your authentication is active. Replace this placeholder with your actual dashboard.</p>
-      <button onClick={handleLogout} style={{ marginTop: 24, padding: "12px 22px", border: 0, borderRadius: 10, background: "#7057e8", color: "white", cursor: "pointer" }}>Logout</button>
+    <main style={{ minHeight: "100vh", padding: 32, fontFamily: "Inter, Arial, sans-serif", background: "#f3f0ff", color: "#24233a" }}>
+      <section style={{ maxWidth: 900, margin: "40px auto", padding: 36, background: "#fff", borderRadius: 24, boxShadow: "0 12px 40px rgba(39,48,90,.08)" }}>
+        <h1>Welcome to Skill Exchanger{user?.fullName ? `, ${user.fullName}` : ""}!</h1>
+        <p style={{ marginTop: 12, color: "#77768b" }}>Your authentication is connected. Replace this temporary page with your existing Skill Exchanger dashboard.</p>
+        <button onClick={handleLogout} style={{ marginTop: 24, padding: "12px 22px", border: 0, borderRadius: 10, color: "#fff", background: "linear-gradient(135deg,#7057e8,#3e8edb)", cursor: "pointer" }}>Log out</button>
+      </section>
     </main>
   );
 }

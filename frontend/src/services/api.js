@@ -1,54 +1,103 @@
-const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5001"
+).replace(/\/$/, "");
 
-export const AUTH_ENDPOINTS = {
-  signup: "/api/auth/signup",
-  login: "/api/auth/login",
-  forgotPassword: "/api/auth/forgot-password",
-  resetPassword: "/api/auth/reset-password",
-  logout: "/api/auth/logout",
+let accessToken = null;
+
+export const setAccessToken = (token) => {
+  accessToken = token || null;
 };
 
-export function getStoredToken() {
-  return sessionStorage.getItem("skill_exchanger_token") || localStorage.getItem("skill_exchanger_token");
-}
+export const getAccessToken = () => accessToken;
 
-export async function apiRequest(path, options = {}) {
-  const token = getStoredToken();
-  const headers = new Headers(options.headers || {});
-
-  if (options.body && !(options.body instanceof FormData)) {
-    headers.set("Content-Type", "application/json");
-  }
-
-  if (token && options.auth !== false) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
-
-  const { auth: _auth, ...fetchOptions } = options;
-  let response;
-
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...fetchOptions,
-      headers,
-    });
-  } catch {
-    throw new Error("Unable to connect to the server. Please try again.");
-  }
-
+const parseResponse = async (response) => {
   const contentType = response.headers.get("content-type") || "";
   const data = contentType.includes("application/json")
-    ? await response.json().catch(() => ({}))
+    ? await response.json()
     : { message: await response.text() };
 
   if (!response.ok) {
-    if (response.status === 401 && options.auth !== false) {
-      window.dispatchEvent(new Event("auth:unauthorized"));
-    }
-    throw new Error(data.message || data.error || `Request failed (${response.status}).`);
+    const error = new Error(
+      data.message || `Request failed (${response.status})`,
+    );
+    error.status = response.status;
+    error.data = data;
+    throw error;
   }
 
   return data;
-}
+};
 
-export { API_BASE_URL };
+export const apiRequest = async (path, options = {}) => {
+  const headers = new Headers(options.headers || {});
+  const isFormData = options.body instanceof FormData;
+
+  if (!isFormData && options.body !== undefined) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  if (accessToken && options.auth !== false) {
+    headers.set("Authorization", `Bearer ${accessToken}`);
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers,
+    credentials: "include",
+  });
+
+  return parseResponse(response);
+};
+
+export const authApi = {
+  register: (payload) =>
+    apiRequest("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      auth: false,
+    }),
+
+  login: (payload) =>
+    apiRequest("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      auth: false,
+    }),
+
+  refresh: () =>
+    apiRequest("/api/auth/refresh", {
+      method: "POST",
+      auth: false,
+    }),
+
+  me: () => apiRequest("/api/auth/me"),
+
+  logout: () =>
+    apiRequest("/api/auth/logout", {
+      method: "POST",
+      auth: false,
+    }),
+
+  forgotPassword: (payload) =>
+    apiRequest("/api/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      auth: false,
+    }),
+
+  resetPassword: (payload) =>
+    apiRequest("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      auth: false,
+    }),
+
+  firebaseLogin: (idToken) =>
+    apiRequest("/api/auth/firebase", {
+      method: "POST",
+      body: JSON.stringify({ idToken }),
+      auth: false,
+    }),
+};
+
+export default API_BASE_URL;
