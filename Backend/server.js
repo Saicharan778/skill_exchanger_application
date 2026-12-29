@@ -8,7 +8,12 @@ import helmet from "helmet";
 import connectDB from "./config/db.js";
 import authRoutes from "./routes/authRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
-
+import skillRoutes from "./routes/skillRoutes.js";
+import discoveryRoutes from "./routes/discoveryRoutes.js";
+import exchangeRequestRoutes from "./routes/exchangeRequestRoutes.js";
+import sessionRoutes from "./routes/sessionRoutes.js";
+import messageRoutes from "./routes/messageRoutes.js";
+import reviewRoutes from "./routes/reviewRoutes.js";
 const app = express();
 
 // Security middleware
@@ -27,6 +32,12 @@ app.use(cookieParser());
 // API routes
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/skills", skillRoutes);
+app.use("/api/discovery", discoveryRoutes);
+app.use("/api/exchange-requests", exchangeRequestRoutes);
+app.use("/api/sessions", sessionRoutes);
+app.use("/api/messages", messageRoutes);
+app.use("/api/reviews", reviewRoutes);
 // Health check
 app.get("/", (req, res) => {
     res.status(200).json({
