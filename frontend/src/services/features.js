@@ -45,3 +45,12 @@ export const reviewApi = {
   list: (username) => apiRequest(`/api/reviews/${encodeURIComponent(username)}`, {auth:false}),
   create: (data) => apiRequest("/api/reviews", json("POST", data))
 };
+
+
+export const notificationApi = {
+  list: () => apiRequest("/api/notifications"),
+  unreadCount: () => apiRequest("/api/notifications/unread-count"),
+  markRead: (id) => apiRequest(`/api/notifications/${id}/read`, { method: "PATCH" }),
+  markAllRead: () => apiRequest("/api/notifications/read-all", { method: "PATCH" }),
+  delete: (id) => apiRequest(`/api/notifications/${id}`, { method: "DELETE" }),
+};

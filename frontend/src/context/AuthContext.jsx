@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { authApi, setAccessToken } from "../services/api";
+import { disconnectSocket } from "../services/socket";
 
 const AuthContext = createContext(null);
 
@@ -52,6 +53,7 @@ export function AuthProvider({ children }) {
 
   const signOut = useCallback(async () => {
     try {
+      disconnectSocket();
       await authApi.logout();
     } finally {
       setAccessToken(null);
