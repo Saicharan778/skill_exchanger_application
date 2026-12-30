@@ -1,5 +1,8 @@
+
 import "dotenv/config";
 
+import { createServer } from "http";
+import { Server } from "socket.io";
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
@@ -14,6 +17,9 @@ import exchangeRequestRoutes from "./routes/exchangeRequestRoutes.js";
 import sessionRoutes from "./routes/sessionRoutes.js";
 import messageRoutes from "./routes/messageRoutes.js";
 import reviewRoutes from "./routes/reviewRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
+import socketAuth from "./middleware/socketAuth.js";
+import chatSocket from "./socket/chatSocket.js";
 const app = express();
 
 // Security middleware
@@ -38,6 +44,8 @@ app.use("/api/exchange-requests", exchangeRequestRoutes);
 app.use("/api/sessions", sessionRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/reviews", reviewRoutes);
+app.use("/api/notifications", notificationRoutes);
+
 // Health check
 app.get("/", (req, res) => {
     res.status(200).json({
@@ -45,6 +53,21 @@ app.get("/", (req, res) => {
     });
 });
 
+// Create HTTP server
+const httpServer = createServer(app);
+
+// Configure Socket.IO
+const io = new Server(httpServer, {
+    cors: {
+        origin: process.env.CLIENT_URL || "http://localhost:5173",
+        methods: ["GET", "POST"],
+        credentials: true
+    }
+});
+
+// Socket authentication
+io.use(socketAuth);
+chatSocket(io);
 const PORT = process.env.PORT || 5001;
 
 const startServer = async () => {
@@ -53,16 +76,19 @@ const startServer = async () => {
         process.exit(1);
     }
 
-    if (!process.env.JWT_ACCESS_SECRET ||
-        process.env.JWT_ACCESS_SECRET === "REPLACE_WITH_RANDOM_SECRET") {
+    if (
+        !process.env.JWT_ACCESS_SECRET ||
+        process.env.JWT_ACCESS_SECRET === "REPLACE_WITH_RANDOM_SECRET"
+    ) {
         console.error("Please configure JWT_ACCESS_SECRET in .env");
         process.exit(1);
     }
 
     await connectDB();
 
-    app.listen(PORT, () => {
+    httpServer.listen(PORT, () => {
         console.log(`Server running on port ${PORT}`);
+        console.log("Socket.IO server initialized");
     });
 };
 
