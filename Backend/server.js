@@ -1,4 +1,3 @@
-
 import "dotenv/config";
 
 import { createServer } from "http";
@@ -18,8 +17,13 @@ import sessionRoutes from "./routes/sessionRoutes.js";
 import messageRoutes from "./routes/messageRoutes.js";
 import reviewRoutes from "./routes/reviewRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
+
 import socketAuth from "./middleware/socketAuth.js";
 import chatSocket from "./socket/chatSocket.js";
+
+import startSessionReminderScheduler from "./utils/sessionReminderScheduler.js";
+import { setIO } from "./utils/socket.js";
+
 const app = express();
 
 // Security middleware
@@ -65,9 +69,15 @@ const io = new Server(httpServer, {
     }
 });
 
+// Store Socket.IO instance for notification delivery
+setIO(io);
+
 // Socket authentication
 io.use(socketAuth);
+
+// Initialize chat Socket.IO events
 chatSocket(io);
+
 const PORT = process.env.PORT || 5001;
 
 const startServer = async () => {
@@ -85,6 +95,9 @@ const startServer = async () => {
     }
 
     await connectDB();
+
+    // Start automatic session reminders
+    startSessionReminderScheduler();
 
     httpServer.listen(PORT, () => {
         console.log(`Server running on port ${PORT}`);

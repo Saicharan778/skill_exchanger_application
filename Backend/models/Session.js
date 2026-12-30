@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 const sessionSchema = new mongoose.Schema(
@@ -62,6 +63,11 @@ const sessionSchema = new mongoose.Schema(
             trim: true,
             maxlength: 300,
             default: ""
+        },
+
+        reminderSentAt: {
+            type: Date,
+            default: null
         }
     },
     {

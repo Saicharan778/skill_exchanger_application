@@ -1,7 +1,9 @@
+
 import mongoose from "mongoose";
 
 import Message from "../models/Message.js";
 import ExchangeRequest from "../models/ExchangeRequest.js";
+import createNotification from "../utils/createNotification.js";
 
 // Send a message
 export const sendMessage = async (req, res) => {
@@ -67,6 +69,16 @@ export const sendMessage = async (req, res) => {
             receiver: receiverId,
             exchangeRequest: exchangeRequest._id,
             content: content.trim()
+        });
+
+        // Notify the receiver about the new message
+        await createNotification({
+            recipient: receiverId,
+            sender: req.user._id,
+            type: "NEW_MESSAGE",
+            title: "New Message",
+            message: `${req.user.username} sent you a message.`,
+            relatedId: message._id
         });
 
         return res.status(201).json({

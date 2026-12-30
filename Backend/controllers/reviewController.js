@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import User from "../models/User.js";
 import Session from "../models/Session.js";
 import Review from "../models/Review.js";
+import createNotification from "../utils/createNotification.js";
 
 // Submit a review
 export const createReview = async (req, res) => {
@@ -81,6 +82,16 @@ export const createReview = async (req, res) => {
             reviewee,
             rating: numericRating,
             comment: comment.trim()
+        });
+
+        // Notify the user who received the review
+        await createNotification({
+            recipient: reviewee,
+            sender: req.user._id,
+            type: "NEW_REVIEW",
+            title: "New Review Received",
+            message: `${req.user.username} submitted a ${numericRating}-star review for you.`,
+            relatedId: review._id
         });
 
         return res.status(201).json({

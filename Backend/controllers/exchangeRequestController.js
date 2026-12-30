@@ -1,8 +1,10 @@
+
 import mongoose from "mongoose";
 
 import User from "../models/User.js";
 import Skill from "../models/Skill.js";
 import ExchangeRequest from "../models/ExchangeRequest.js";
+import createNotification from "../utils/createNotification.js";
 
 // Send an exchange request
 export const sendRequest = async (req, res) => {
@@ -112,6 +114,16 @@ export const sendRequest = async (req, res) => {
             message: message || ""
         });
 
+        // Notify the receiver about the new request
+        await createNotification({
+            recipient: receiver._id,
+            sender: sender._id,
+            type: "EXCHANGE_REQUEST",
+            title: "New Exchange Request",
+            message: `${sender.username} sent you an exchange request.`,
+            relatedId: request._id
+        });
+
         return res.status(201).json({
             message: "Exchange request sent successfully",
             request
@@ -204,6 +216,22 @@ const updateRequestStatus = async (req, res, status) => {
                 message: "Pending request not found"
             });
         }
+
+        // Notify the sender about the request status
+        await createNotification({
+            recipient: request.sender,
+            sender: request.receiver,
+            type: status === "ACCEPTED"
+                ? "REQUEST_ACCEPTED"
+                : "REQUEST_REJECTED",
+            title: status === "ACCEPTED"
+                ? "Exchange Request Accepted"
+                : "Exchange Request Rejected",
+            message: status === "ACCEPTED"
+                ? "Your exchange request has been accepted."
+                : "Your exchange request has been rejected.",
+            relatedId: request._id
+        });
 
         return res.status(200).json({
             message: `Exchange request ${status.toLowerCase()} successfully`,

@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 import Session from "../models/Session.js";
@@ -277,6 +278,7 @@ export const rescheduleSession = async (req, res) => {
 
         session.scheduledAt = sessionDate;
         session.duration = newDuration;
+        session.reminderSentAt = null;
 
         await session.save();
 

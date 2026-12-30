@@ -2,10 +2,15 @@ import mongoose from "mongoose";
 
 import ExchangeRequest from "../models/ExchangeRequest.js";
 import Message from "../models/Message.js";
+import createNotification from "../utils/createNotification.js";
 
 const chatSocket = (io) => {
     io.on("connection", (socket) => {
         console.log(`User connected: ${socket.user._id}`);
+
+        // Join the user's private notification room
+        const userRoom = `user_${socket.user._id}`;
+        socket.join(userRoom);
 
         // Join a private conversation room
         socket.on("join_conversation", async (data, callback) => {
@@ -158,7 +163,15 @@ const chatSocket = (io) => {
                     }
                 ]);
 
-                // Send the message to the other participant
+                await createNotification({
+                    recipient: receiverId,
+                    sender: socket.user._id,
+                    type: "NEW_MESSAGE",
+                    title: "New Message",
+                    message: `${socket.user.username} sent you a message.`,
+                    relatedId: message._id
+                });
+
                 socket.to(roomId).emit("new_message", message);
 
                 return callback?.({
