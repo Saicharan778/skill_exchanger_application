@@ -4,10 +4,11 @@ import {
   Route,
   Navigate,
   useParams,
+  Outlet,
 } from "react-router-dom";
 
 import Signup from "./auth/Signup";
-import Signin from "./auth/signin";
+import Signin from "./auth/Signin";
 import ForgotPassword from "./auth/ForgotPassword";
 import ResetPassword from "./auth/ResetPassword";
 
@@ -16,6 +17,8 @@ import AppShell from "./components/AppShell";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 import { AuthProvider } from "./context/AuthContext";
+import { NotificationProvider } from "./context/NotificationContext";
+
 import LandingPage from "./LandingPage";
 
 import {
@@ -48,6 +51,15 @@ function PublicProfile() {
   );
 }
 
+// Notification provider is mounted only for authenticated routes.
+function ProtectedAppLayout() {
+  return (
+    <NotificationProvider>
+      <Outlet />
+    </NotificationProvider>
+  );
+}
+
 function App() {
   return (
     <BrowserRouter>
@@ -62,117 +74,119 @@ function App() {
 
           {/* Protected Routes */}
           <Route element={<ProtectedRoute />}>
-            <Route path="/dashboard" element={<Dashboard />} />
+            <Route element={<ProtectedAppLayout />}>
+              <Route path="/dashboard" element={<Dashboard />} />
 
-            <Route
-              path="/discover"
-              element={
-                <Screen>
-                  <DiscoverPage />
-                </Screen>
-              }
-            />
+              <Route
+                path="/discover"
+                element={
+                  <Screen>
+                    <DiscoverPage />
+                  </Screen>
+                }
+              />
 
-            <Route
-              path="/matching"
-              element={
-                <Screen>
-                  <MatchingPage />
-                </Screen>
-              }
-            />
+              <Route
+                path="/matching"
+                element={
+                  <Screen>
+                    <MatchingPage />
+                  </Screen>
+                }
+              />
 
-            <Route
-              path="/my-skills"
-              element={
-                <Screen>
-                  <SkillsPage type="teach" />
-                </Screen>
-              }
-            />
+              <Route
+                path="/my-skills"
+                element={
+                  <Screen>
+                    <SkillsPage type="teach" />
+                  </Screen>
+                }
+              />
 
-            <Route
-              path="/learning-goals"
-              element={
-                <Screen>
-                  <SkillsPage type="learn" />
-                </Screen>
-              }
-            />
+              <Route
+                path="/learning-goals"
+                element={
+                  <Screen>
+                    <SkillsPage type="learn" />
+                  </Screen>
+                }
+              />
 
-            <Route
-              path="/requests"
-              element={
-                <Screen>
-                  <RequestsPage />
-                </Screen>
-              }
-            />
+              <Route
+                path="/requests"
+                element={
+                  <Screen>
+                    <RequestsPage />
+                  </Screen>
+                }
+              />
 
-            <Route
-              path="/notifications"
-              element={
-                <Screen>
-                  <NotificationsPage />
-                </Screen>
-              }
-            />
+              <Route
+                path="/notifications"
+                element={
+                  <Screen>
+                    <NotificationsPage />
+                  </Screen>
+                }
+              />
 
-            <Route
-              path="/chat"
-              element={
-                <Screen>
-                  <ChatPage />
-                </Screen>
-              }
-            />
+              <Route
+                path="/chat"
+                element={
+                  <Screen>
+                    <ChatPage />
+                  </Screen>
+                }
+              />
 
-            <Route
-              path="/meetings"
-              element={
-                <Screen>
-                  <MeetingsPage />
-                </Screen>
-              }
-            />
+              <Route
+                path="/meetings"
+                element={
+                  <Screen>
+                    <MeetingsPage />
+                  </Screen>
+                }
+              />
 
-            <Route
-              path="/profile"
-              element={
-                <Screen>
-                  <ProfilePage />
-                </Screen>
-              }
-            />
+              <Route
+                path="/profile"
+                element={
+                  <Screen>
+                    <ProfilePage />
+                  </Screen>
+                }
+              />
 
-            <Route path="/profile/:username" element={<PublicProfile />} />
+              <Route path="/profile/:username" element={<PublicProfile />} />
 
-            <Route
-              path="/reviews"
-              element={
-                <Screen>
-                  <ReviewsPage />
-                </Screen>
-              }
-            />
+              <Route
+                path="/reviews"
+                element={
+                  <Screen>
+                    <ReviewsPage />
+                  </Screen>
+                }
+              />
 
-            <Route
-              path="/portfolio"
-              element={
-                <Screen>
-                  <PortfolioPage />
-                </Screen>
-              }
-            />
+              <Route
+                path="/portfolio"
+                element={
+                  <Screen>
+                    <PortfolioPage />
+                  </Screen>
+                }
+              />
 
-            <Route
-              path="/settings"
-              element={
-                <Screen>
-                  <SettingsPage />
-                </Screen>
-              }
-            />
+              <Route
+                path="/settings"
+                element={
+                  <Screen>
+                    <SettingsPage />
+                  </Screen>
+                }
+              />
+            </Route>
           </Route>
 
           {/* Fallback */}

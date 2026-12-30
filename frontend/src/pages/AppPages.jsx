@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
+import { useNotifications } from "../context/NotificationContext";
 import {
   Search,
   Plus,
@@ -1486,94 +1487,104 @@ export function ChatPage() {
   const [socketReady, setSocketReady] = useState(false);
   const n = useNotice();
 
-  const loadConvos = useCallback(async (showLoader = false) => {
-    if (showLoader) setLoading(true);
-    try {
-      const [chatResult, sentResult, receivedResult] = await Promise.all([
-        messageApi.conversations(),
-        exchangeApi.sent(),
-        exchangeApi.received(),
-      ]);
+  const loadConvos = useCallback(
+    async (showLoader = false) => {
+      if (showLoader) setLoading(true);
+      try {
+        const [chatResult, sentResult, receivedResult] = await Promise.all([
+          messageApi.conversations(),
+          exchangeApi.sent(),
+          exchangeApi.received(),
+        ]);
 
-      const existing = Array.isArray(chatResult?.conversations)
-        ? chatResult.conversations
-        : [];
-      const accepted = [
-        ...(sentResult?.requests || [])
-          .filter((r) => r?.status === "ACCEPTED" && r?.receiver)
-          .map((r) => ({ request: r, partner: r.receiver })),
-        ...(receivedResult?.requests || [])
-          .filter((r) => r?.status === "ACCEPTED" && r?.sender)
-          .map((r) => ({ request: r, partner: r.sender })),
-      ];
+        const existing = Array.isArray(chatResult?.conversations)
+          ? chatResult.conversations
+          : [];
+        const accepted = [
+          ...(sentResult?.requests || [])
+            .filter((r) => r?.status === "ACCEPTED" && r?.receiver)
+            .map((r) => ({ request: r, partner: r.receiver })),
+          ...(receivedResult?.requests || [])
+            .filter((r) => r?.status === "ACCEPTED" && r?.sender)
+            .map((r) => ({ request: r, partner: r.sender })),
+        ];
 
-      // One conversation per partner, retaining every accepted request ID.
-      const grouped = new Map();
-      accepted.forEach(({ request, partner }) => {
-        const partnerId = getId(partner);
-        const requestId = getId(request);
-        if (!partnerId || !requestId) return;
-        if (!grouped.has(partnerId)) {
-          grouped.set(partnerId, {
-            user: partner,
-            requestIds: [],
-            latestRequestAt: 0,
-          });
-        }
-        const group = grouped.get(partnerId);
-        if (!group.requestIds.includes(requestId)) group.requestIds.push(requestId);
-        const createdAt = new Date(
-          request.updatedAt || request.createdAt || 0,
-        ).getTime();
-        group.latestRequestAt = Math.max(group.latestRequestAt, createdAt || 0);
-      });
+        // One conversation per partner, retaining every accepted request ID.
+        const grouped = new Map();
+        accepted.forEach(({ request, partner }) => {
+          const partnerId = getId(partner);
+          const requestId = getId(request);
+          if (!partnerId || !requestId) return;
+          if (!grouped.has(partnerId)) {
+            grouped.set(partnerId, {
+              user: partner,
+              requestIds: [],
+              latestRequestAt: 0,
+            });
+          }
+          const group = grouped.get(partnerId);
+          if (!group.requestIds.includes(requestId))
+            group.requestIds.push(requestId);
+          const createdAt = new Date(
+            request.updatedAt || request.createdAt || 0,
+          ).getTime();
+          group.latestRequestAt = Math.max(
+            group.latestRequestAt,
+            createdAt || 0,
+          );
+        });
 
-      const next = Array.from(grouped.entries()).map(([partnerId, group]) => {
-        const existingConversation = existing.find(
-          (conversation) => getId(conversation?.user) === partnerId,
-        );
-        const latestMessageRequestId = getId(
-          existingConversation?.lastMessage?.exchangeRequest,
-        );
-        // Use the request associated with the latest message for sending when possible.
-        const requestId = group.requestIds.includes(latestMessageRequestId)
-          ? latestMessageRequestId
-          : group.requestIds[group.requestIds.length - 1];
-        return {
-          ...existingConversation,
-          user: existingConversation?.user || group.user,
-          requestIds: group.requestIds,
-          exchangeRequestId: requestId,
-          lastMessage: existingConversation?.lastMessage || null,
-          unreadCount: existingConversation?.unreadCount || 0,
-        };
-      });
-
-      // Preserve older message threads if their request is no longer in the accepted list.
-      existing.forEach((conversation) => {
-        const partnerId = getId(conversation?.user);
-        const requestId = getId(conversation?.lastMessage?.exchangeRequest);
-        if (partnerId && requestId && !grouped.has(partnerId)) {
-          next.push({
-            ...conversation,
-            requestIds: [requestId],
+        const next = Array.from(grouped.entries()).map(([partnerId, group]) => {
+          const existingConversation = existing.find(
+            (conversation) => getId(conversation?.user) === partnerId,
+          );
+          const latestMessageRequestId = getId(
+            existingConversation?.lastMessage?.exchangeRequest,
+          );
+          // Use the request associated with the latest message for sending when possible.
+          const requestId = group.requestIds.includes(latestMessageRequestId)
+            ? latestMessageRequestId
+            : group.requestIds[group.requestIds.length - 1];
+          return {
+            ...existingConversation,
+            user: existingConversation?.user || group.user,
+            requestIds: group.requestIds,
             exchangeRequestId: requestId,
-          });
-        }
-      });
+            lastMessage: existingConversation?.lastMessage || null,
+            unreadCount: existingConversation?.unreadCount || 0,
+          };
+        });
 
-      setConversations(next);
-      setSelected((current) => {
-        const targetId = requestedPartnerId || getId(current?.user);
-        if (targetId) return next.find((item) => getId(item.user) === targetId) || current;
-        return current || null;
-      });
-    } catch (error) {
-      n.fail(error);
-    } finally {
-      if (showLoader) setLoading(false);
-    }
-  }, [requestedPartnerId]);
+        // Preserve older message threads if their request is no longer in the accepted list.
+        existing.forEach((conversation) => {
+          const partnerId = getId(conversation?.user);
+          const requestId = getId(conversation?.lastMessage?.exchangeRequest);
+          if (partnerId && requestId && !grouped.has(partnerId)) {
+            next.push({
+              ...conversation,
+              requestIds: [requestId],
+              exchangeRequestId: requestId,
+            });
+          }
+        });
+
+        setConversations(next);
+        setSelected((current) => {
+          const targetId = requestedPartnerId || getId(current?.user);
+          if (targetId)
+            return (
+              next.find((item) => getId(item.user) === targetId) || current
+            );
+          return current || null;
+        });
+      } catch (error) {
+        n.fail(error);
+      } finally {
+        if (showLoader) setLoading(false);
+      }
+    },
+    [requestedPartnerId],
+  );
 
   useEffect(() => {
     loadConvos(true);
@@ -1589,7 +1600,8 @@ export function ChatPage() {
     : selected?.exchangeRequestId
       ? [selected.exchangeRequestId]
       : [];
-  const requestId = selected?.exchangeRequestId || requestIds[requestIds.length - 1] || "";
+  const requestId =
+    selected?.exchangeRequestId || requestIds[requestIds.length - 1] || "";
   const requestIdsKey = requestIds.join(",");
 
   const loadMessages = useCallback(async () => {
@@ -1603,11 +1615,15 @@ export function ChatPage() {
       );
       const byMessageId = new Map();
       results.forEach((result) => {
-        (Array.isArray(result?.messages) ? result.messages : []).forEach((message) => {
-          const id = getId(message);
-          const key = id || `${getId(message.sender)}-${message.createdAt}-${message.content}`;
-          byMessageId.set(key, message);
-        });
+        (Array.isArray(result?.messages) ? result.messages : []).forEach(
+          (message) => {
+            const id = getId(message);
+            const key =
+              id ||
+              `${getId(message.sender)}-${message.createdAt}-${message.content}`;
+            byMessageId.set(key, message);
+          },
+        );
       });
       const combined = Array.from(byMessageId.values()).sort(
         (a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0),
@@ -1646,13 +1662,16 @@ export function ChatPage() {
 
       setMessages((current) => {
         const messageId = getId(message);
-        if (messageId && current.some((item) => getId(item) === messageId)) return current;
+        if (messageId && current.some((item) => getId(item) === messageId))
+          return current;
         return [...current, message].sort(
           (a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0),
         );
       });
       if (partnerId) {
-        messageApi.read(partnerId, incomingRequestId).catch((error) => n.fail(error));
+        messageApi
+          .read(partnerId, incomingRequestId)
+          .catch((error) => n.fail(error));
       }
       setConversations((current) =>
         current.map((conversation) =>
@@ -1691,15 +1710,22 @@ export function ChatPage() {
       let completed = 0;
       let allJoined = true;
       requestIds.forEach((id) => {
-        socket.emit("join_conversation", { exchangeRequestId: id }, (response) => {
-          if (cancelled) return;
-          if (!response?.success) {
-            allJoined = false;
-            n.fail({ message: response?.message || "Unable to join this conversation." });
-          }
-          completed += 1;
-          if (completed === requestIds.length) setSocketReady(allJoined);
-        });
+        socket.emit(
+          "join_conversation",
+          { exchangeRequestId: id },
+          (response) => {
+            if (cancelled) return;
+            if (!response?.success) {
+              allJoined = false;
+              n.fail({
+                message:
+                  response?.message || "Unable to join this conversation.",
+              });
+            }
+            completed += 1;
+            if (completed === requestIds.length) setSocketReady(allJoined);
+          },
+        );
       });
     };
 
@@ -1718,7 +1744,9 @@ export function ChatPage() {
 
     const socket = getSocket() || connectSocket();
     if (!socket?.connected) {
-      n.fail({ message: "Chat is reconnecting. Please try again in a moment." });
+      n.fail({
+        message: "Chat is reconnecting. Please try again in a moment.",
+      });
       return;
     }
 
@@ -1728,7 +1756,9 @@ export function ChatPage() {
       { receiverId: partnerId, exchangeRequestId: requestId, content },
       async (response) => {
         if (!response?.success) {
-          n.fail({ message: response?.message || "Message could not be sent." });
+          n.fail({
+            message: response?.message || "Message could not be sent.",
+          });
           setSending(false);
           return;
         }
@@ -1736,7 +1766,8 @@ export function ChatPage() {
         if (sentMessage) {
           setMessages((current) => {
             const sentId = getId(sentMessage);
-            if (sentId && current.some((item) => getId(item) === sentId)) return current;
+            if (sentId && current.some((item) => getId(item) === sentId))
+              return current;
             return [...current, sentMessage].sort(
               (a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0),
             );
@@ -1800,7 +1831,10 @@ export function ChatPage() {
                         conversation.user?.username ||
                         "Skill exchange partner"}
                     </b>
-                    <small>{conversation.lastMessage?.content || "Start a conversation"}</small>
+                    <small>
+                      {conversation.lastMessage?.content ||
+                        "Start a conversation"}
+                    </small>
                   </span>
                   {conversation.unreadCount > 0 && (
                     <i className="unread">{conversation.unreadCount}</i>
@@ -1823,7 +1857,11 @@ export function ChatPage() {
                 <Avatar user={partner} />
                 <div className="grow">
                   <b>{partner?.fullName || partner?.username}</b>
-                  <small>{socketReady ? "Connected · Accepted skill exchange partner" : "Connecting…"}</small>
+                  <small>
+                    {socketReady
+                      ? "Connected · Accepted skill exchange partner"
+                      : "Connecting…"}
+                  </small>
                 </div>
                 <Link
                   to={`/profile/${partner?.username}`}
@@ -2387,24 +2425,49 @@ export function SettingsPage() {
       </Panel>
       <Panel title="Platform capabilities">
         <p className="muted">
-          Notification preferences and other account capabilities can be managed as the platform grows.
+          Notification preferences and other account capabilities can be managed
+          as the platform grows.
         </p>
       </Panel>
     </>
   );
 }
 
-
 export function NotificationsPage() {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [workingId, setWorkingId] = useState("");
-  const n = useNotice();
 
+  const n = useNotice();
+  const { latestNotification } = useNotifications();
+
+  // Load existing notification history.
   const load = useCallback(async () => {
     try {
       const response = await notificationApi.list();
-      setNotifications(response.notifications || []);
+      const fetchedNotifications = response.notifications || [];
+
+      setNotifications((current) => {
+        // Merge API results with notifications received in real time.
+        const merged = new Map();
+
+        fetchedNotifications.forEach((item) => {
+          merged.set(getId(item), item);
+        });
+
+        current.forEach((item) => {
+          const id = getId(item);
+
+          // Preserve notifications received while the API request was running.
+          if (!merged.has(id)) {
+            merged.set(id, item);
+          }
+        });
+
+        return Array.from(merged.values()).sort(
+          (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0),
+        );
+      });
     } catch (error) {
       n.fail(error);
     } finally {
@@ -2414,19 +2477,38 @@ export function NotificationsPage() {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 30000);
-    return () => clearInterval(timer);
   }, [load]);
 
+  // Add incoming Socket.IO notifications immediately.
+  useEffect(() => {
+    if (!latestNotification?._id) return;
+
+    setNotifications((current) => {
+      const id = getId(latestNotification);
+
+      const exists = current.some((item) => getId(item) === id);
+
+      if (exists) return current;
+
+      return [latestNotification, ...current];
+    });
+  }, [latestNotification]);
+
+  // Mark one notification as read.
   const markRead = async (notification) => {
     if (notification.isRead) return;
+
     const id = getId(notification);
     setWorkingId(id);
+
     try {
       await notificationApi.markRead(id);
-      setNotifications((items) => items.map((item) =>
-        getId(item) === id ? { ...item, isRead: true } : item
-      ));
+
+      setNotifications((items) =>
+        items.map((item) =>
+          getId(item) === id ? { ...item, isRead: true } : item,
+        ),
+      );
     } catch (error) {
       n.fail(error);
     } finally {
@@ -2434,11 +2516,20 @@ export function NotificationsPage() {
     }
   };
 
+  // Mark all notifications as read.
   const markAllRead = async () => {
     setWorkingId("all");
+
     try {
       await notificationApi.markAllRead();
-      setNotifications((items) => items.map((item) => ({ ...item, isRead: true })));
+
+      setNotifications((items) =>
+        items.map((item) => ({
+          ...item,
+          isRead: true,
+        })),
+      );
+
       n.success("All notifications marked as read.");
     } catch (error) {
       n.fail(error);
@@ -2447,11 +2538,14 @@ export function NotificationsPage() {
     }
   };
 
+  // Delete a notification.
   const remove = async (notification) => {
     const id = getId(notification);
     setWorkingId(id);
+
     try {
       await notificationApi.delete(id);
+
       setNotifications((items) => items.filter((item) => getId(item) !== id));
     } catch (error) {
       n.fail(error);
@@ -2474,11 +2568,14 @@ export function NotificationsPage() {
             onClick={markAllRead}
             disabled={!unreadCount || workingId === "all"}
           >
-            <Check size={15} /> {workingId === "all" ? "Updating…" : "Mark all as read"}
+            <Check size={15} />
+            {workingId === "all" ? "Updating…" : "Mark all as read"}
           </button>
         }
       />
+
       <Feedback {...n} />
+
       {loading ? (
         <div className="loading">Loading notifications…</div>
       ) : notifications.length ? (
@@ -2488,32 +2585,42 @@ export function NotificationsPage() {
               <article
                 className="list-row"
                 key={getId(item)}
-                style={{ opacity: item.isRead ? 0.72 : 1 }}
+                style={{
+                  opacity: item.isRead ? 0.72 : 1,
+                }}
               >
-                <span className="list-icon"><Bell size={18} /></span>
+                <span className="list-icon">
+                  <Bell size={18} />
+                </span>
+
                 <div className="grow">
                   <div className="request-title">
-                    <b>{item.title}</b>
+                    <b>{item.title || "New Notification"}</b>
+
                     {!item.isRead && <Chip>New</Chip>}
                   </div>
+
                   <p>{item.message}</p>
+
                   <small>{dateLabel(item.createdAt)}</small>
                 </div>
+
                 <div className="button-row">
                   {!item.isRead && (
                     <button
                       className="button secondary compact"
-                      disabled={workingId === getId(item)}
                       onClick={() => markRead(item)}
+                      disabled={workingId === getId(item)}
                     >
                       Mark read
                     </button>
                   )}
+
                   <button
-                    className="icon-button danger"
-                    title="Delete notification"
-                    disabled={workingId === getId(item)}
+                    className="button ghost compact"
                     onClick={() => remove(item)}
+                    disabled={workingId === getId(item)}
+                    aria-label="Delete notification"
                   >
                     <Trash2 size={15} />
                   </button>
@@ -2524,8 +2631,8 @@ export function NotificationsPage() {
         </Panel>
       ) : (
         <Empty
-          title="No notifications available"
-          detail="You’ll see updates here when someone sends or accepts an exchange request, messages you, or leaves a review."
+          title="No notifications yet"
+          detail="Your updates will appear here."
         />
       )}
     </>
