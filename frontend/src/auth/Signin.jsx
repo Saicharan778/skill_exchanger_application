@@ -38,9 +38,9 @@ function Signin() {
     setLoading(true);
 
     try {
-      await signIn(formData.email.trim(), formData.password);
+      const loggedInUser = await signIn(formData.email.trim(), formData.password);
 
-      navigate("/dashboard", { replace: true });
+      navigate(String(loggedInUser?.role || "").toUpperCase() === "ADMIN" ? "/admin" : "/dashboard", { replace: true });
     } catch (err) {
       setError(err.message || "Unable to sign in. Please try again.");
     } finally {
@@ -61,10 +61,10 @@ function Signin() {
       const idToken = await result.user.getIdToken();
 
       // Send Firebase ID token to your backend through AuthContext
-      await signInWithFirebase(idToken);
+      const loggedInUser = await signInWithFirebase(idToken);
 
       // Redirect after successful authentication
-      navigate("/dashboard", { replace: true });
+      navigate(String(loggedInUser?.role || "").toUpperCase() === "ADMIN" ? "/admin" : "/dashboard", { replace: true });
     } catch (err) {
       console.error("Firebase Google login error:", err);
 

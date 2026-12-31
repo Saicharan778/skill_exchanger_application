@@ -40,6 +40,8 @@ import {
   reviewApi,
   notificationApi,
 } from "../services/features";
+import { reportApi } from "../services/api";
+import ReportModal from "./ReportModal";
 
 const categories = [
   "Programming",
@@ -1185,7 +1187,8 @@ export function MeetingsPage() {
       notes: "",
     }),
     [tab, setTab] = useState("SCHEDULED"),
-    [loading, setLoading] = useState(true);
+    [loading, setLoading] = useState(true),
+    [reportTarget, setReportTarget] = useState(null);
   const n = useNotice();
   const load = () =>
     Promise.all([sessionApi.mine(), exchangeApi.sent(), exchangeApi.received()])
@@ -1459,6 +1462,19 @@ export function MeetingsPage() {
                         Complete
                       </button>
                     )}
+                  <button
+                    type="button"
+                    className="button ghost compact"
+                    onClick={() =>
+                      setReportTarget({
+                        targetType: "SESSION",
+                        targetId: getId(s),
+                      })
+                    }
+                    disabled={!getId(s)}
+                  >
+                    Report Session
+                  </button>
                 </div>
               </article>
             );
@@ -1468,6 +1484,15 @@ export function MeetingsPage() {
         <Empty
           title={`No ${tab.toLowerCase()} sessions`}
           detail="Your scheduled learning sessions will be listed here."
+        />
+      )}
+      {reportTarget && (
+        <ReportModal
+          targetType={reportTarget.targetType}
+          targetId={reportTarget.targetId}
+          onClose={() => setReportTarget(null)}
+          onSuccess={n.success}
+          onSuccess={n.success}
         />
       )}
     </>
@@ -1929,6 +1954,7 @@ export function ProfilePage({ username }) {
   const own = !username || username === user?.username;
   const [profile, setProfile] = useState(user || {});
   const [busy, setBusy] = useState(false);
+  const [showReport, setShowReport] = useState(false);
   const [password, setPassword] = useState({
     currentPassword: "",
     newPassword: "",
@@ -2024,6 +2050,93 @@ export function ProfilePage({ username }) {
         }
       />
       <Feedback {...n} />
+      {!own ? (
+        <div className="public-profile">
+          <section className="public-profile-hero">
+            <div className="public-profile-cover" />
+            <div className="public-profile-identity">
+              <Avatar user={profile} size="large" />
+              <div className="public-profile-intro">
+                <span className="public-profile-kicker">SKILL EXCHANGER MEMBER</span>
+                <h2>{profile.fullName || profile.username || "Community member"}</h2>
+                <p className="public-profile-username">@{profile.username || "member"}</p>
+                <p className="public-profile-location">
+                  <MapPin size={15} /> {profile.location || "Location not specified"}
+                </p>
+              </div>
+              <div className="public-profile-actions">
+                <Link
+                  className="button primary"
+                  to="/chat"
+                  state={{ partnerId: getId(profile) }}
+                >
+                  <MessageCircle size={16} /> Message
+                </Link>
+                <button
+                  type="button"
+                  className="button ghost"
+                  onClick={() => setShowReport(true)}
+                  disabled={!getId(profile)}
+                >
+                  Report user
+                </button>
+              </div>
+            </div>
+            <div className="public-profile-bio">
+              <h3>About</h3>
+              <p>{profile.bio || "This member hasn't added a bio yet. Check out their skills and see what you could learn together."}</p>
+            </div>
+          </section>
+
+          <div className="public-profile-content">
+            <section className="panel public-skills-panel">
+              <div className="public-section-heading">
+                <div>
+                  <span className="public-section-icon teach"><BookOpen size={18} /></span>
+                  <h2>Skills they can teach</h2>
+                  <p>Knowledge this member is happy to share</p>
+                </div>
+                <span className="public-skill-count">{(profile.skillsToTeach || []).length}</span>
+              </div>
+              {(profile.skillsToTeach || []).length ? (
+                <div className="public-skill-grid">
+                  {profile.skillsToTeach.map((s) => (
+                    <div className="public-skill-card" key={getId(s) || s.name}>
+                      <span className="public-skill-dot" />
+                      <div><b>{s.name}</b><small>{s.category || "Skill"}</small></div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <Empty title="No teaching skills yet" detail="This member hasn't listed any skills they can teach." />
+              )}
+            </section>
+
+            <section className="panel public-skills-panel">
+              <div className="public-section-heading">
+                <div>
+                  <span className="public-section-icon learn"><GraduationCap size={18} /></span>
+                  <h2>Skills they want to learn</h2>
+                  <p>Topics this member is interested in</p>
+                </div>
+                <span className="public-skill-count">{(profile.skillsToLearn || []).length}</span>
+              </div>
+              {(profile.skillsToLearn || []).length ? (
+                <div className="public-skill-grid">
+                  {profile.skillsToLearn.map((s) => (
+                    <div className="public-skill-card" key={getId(s) || s.name}>
+                      <span className="public-skill-dot learn-dot" />
+                      <div><b>{s.name}</b><small>{s.category || "Learning goal"}</small></div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <Empty title="No learning goals yet" detail="This member hasn't added any learning goals." />
+              )}
+            </section>
+          </div>
+        </div>
+      ) : (
       <div className="profile-layout">
         <Panel title="Profile information">
           <form className="stack-form" onSubmit={save}>
@@ -2086,6 +2199,14 @@ export function ProfilePage({ username }) {
                   <MapPin size={15} />{" "}
                   {profile.location || "Location not specified"}
                 </p>
+                <button
+                  type="button"
+                  className="button ghost compact"
+                  onClick={() => setShowReport(true)}
+                  disabled={!getId(profile)}
+                >
+                  Report User
+                </button>
               </>
             )}
           </form>
@@ -2170,6 +2291,15 @@ export function ProfilePage({ username }) {
           )}
         </div>
       </div>
+      )}
+      {showReport && (
+        <ReportModal
+          targetType="USER"
+          targetId={getId(profile)}
+          onClose={() => setShowReport(false)}
+          onSuccess={n.success}
+        />
+      )}
     </>
   );
 }
@@ -2178,6 +2308,7 @@ export function ReviewsPage() {
   const { user } = useAuth();
   const [data, setData] = useState(null);
   const [sessions, setSessions] = useState([]);
+  const [reportTarget, setReportTarget] = useState(null);
   const [form, setForm] = useState({ sessionId: "", rating: 5, comment: "" });
   const n = useNotice();
   const load = () =>
@@ -2236,6 +2367,19 @@ export function ReviewsPage() {
                     {"☆".repeat(5 - r.rating)}
                   </div>
                   <p>{r.comment}</p>
+                  <button
+                    type="button"
+                    className="button ghost compact"
+                    onClick={() =>
+                      setReportTarget({
+                        targetType: "REVIEW",
+                        targetId: getId(r),
+                      })
+                    }
+                    disabled={!getId(r)}
+                  >
+                    Report Review
+                  </button>
                 </div>
               </div>
             ))
@@ -2291,6 +2435,13 @@ export function ReviewsPage() {
           </form>
         </Panel>
       </div>
+      {reportTarget && (
+        <ReportModal
+          targetType={reportTarget.targetType}
+          targetId={reportTarget.targetId}
+          onClose={() => setReportTarget(null)}
+        />
+      )}
     </>
   );
 }

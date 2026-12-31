@@ -20,6 +20,8 @@ import { AuthProvider } from "./context/AuthContext";
 import { NotificationProvider } from "./context/NotificationContext";
 
 import LandingPage from "./LandingPage";
+import AdminPanel from "./admin/AdminPanel";
+import { useAuth } from "./context/AuthContext";
 
 import {
   SkillsPage,
@@ -52,6 +54,14 @@ function PublicProfile() {
 }
 
 // Notification provider is mounted only for authenticated routes.
+function AdminGuard() {
+  const { user, loading, isAuthenticated } = useAuth();
+  if (loading) return <div style={{minHeight:"100vh",display:"grid",placeItems:"center"}}>Loading admin console...</div>;
+  if (!isAuthenticated) return <Navigate to="/signin" replace />;
+  const role = String(user?.role || user?.user?.role || "").toUpperCase();
+  return role === "ADMIN" ? <AdminPanel /> : <Navigate to="/dashboard" replace />;
+}
+
 function ProtectedAppLayout() {
   return (
     <NotificationProvider>
@@ -71,6 +81,9 @@ function App() {
           <Route path="/signup" element={<Signup />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
+
+          {/* Admin routes: role-gated independently from the user workspace */}
+          <Route path="/admin/*" element={<AdminGuard />} />
 
           {/* Protected Routes */}
           <Route element={<ProtectedRoute />}>

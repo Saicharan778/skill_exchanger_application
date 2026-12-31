@@ -100,4 +100,12 @@ export const authApi = {
     }),
 };
 
+export const reportApi = {
+  create: (payload) =>
+    apiRequest("/api/reports", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+};
+
 export default API_BASE_URL;
