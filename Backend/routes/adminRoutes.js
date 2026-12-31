@@ -53,8 +53,9 @@ import requireAdmin from "../middleware/requireAdmin.js";
 
 const router = express.Router();
 
-// Apply authentication and admin authorization to every route
-router.use(checkAuth, requireAdmin);
+// Authentication and admin authorization for all admin routes
+router.use(checkAuth);
+router.use(requireAdmin);
 
 // Dashboard
 router.get("/dashboard", getDashboardOverview);
@@ -70,15 +71,21 @@ router.post("/skills", createSkill);
 router.patch("/skills/:skillId", updateSkill);
 router.patch("/skills/:skillId/status", updateSkillStatus);
 
-// Exchange request management
+// Exchange request monitoring
 router.get("/exchange-requests", getAllExchangeRequests);
-router.get("/exchange-requests/:requestId", getExchangeRequestDetails);
+router.get(
+    "/exchange-requests/:requestId",
+    getExchangeRequestDetails
+);
 
 // Session management
 router.get("/sessions/statistics", getSessionStatistics);
 router.get("/sessions", getAllSessions);
 router.get("/sessions/:sessionId", getSessionDetails);
-router.patch("/sessions/:sessionId/cancel", cancelSessionByAdmin);
+router.patch(
+    "/sessions/:sessionId/cancel",
+    cancelSessionByAdmin
+);
 
 // Review moderation
 router.get("/reviews/statistics", getReviewStatistics);

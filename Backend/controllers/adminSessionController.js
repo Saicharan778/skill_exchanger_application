@@ -4,6 +4,8 @@ import mongoose from "mongoose";
 import Session from "../models/Session.js";
 import User from "../models/User.js";
 import Skill from "../models/Skill.js";
+import AuditLog from "../models/AuditLog.js";
+import createNotification from "../utils/createNotification.js";
 
 const SESSION_STATUSES = [
     "SCHEDULED",
@@ -41,7 +43,6 @@ export const getAllSessions = async (req, res) => {
 
         const filter = {};
 
-        // Status filter
         if (status) {
             const normalizedStatus = status.toUpperCase();
 
@@ -54,7 +55,6 @@ export const getAllSessions = async (req, res) => {
             filter.status = normalizedStatus;
         }
 
-        // Scheduled date filter
         if (startDate || endDate) {
             filter.scheduledAt = {};
 
@@ -95,7 +95,6 @@ export const getAllSessions = async (req, res) => {
             }
         }
 
-        // Upcoming sessions filter
         if (upcoming !== undefined) {
             if (!["true", "false"].includes(upcoming)) {
                 return res.status(400).json({
@@ -104,7 +103,14 @@ export const getAllSessions = async (req, res) => {
             }
 
             if (upcoming === "true") {
+                if (status && status.toUpperCase() !== "SCHEDULED") {
+                    return res.status(400).json({
+                        message: "Upcoming sessions can only have SCHEDULED status"
+                    });
+                }
+
                 filter.status = "SCHEDULED";
+
                 filter.scheduledAt = {
                     ...filter.scheduledAt,
                     $gte: new Date()
@@ -112,7 +118,6 @@ export const getAllSessions = async (req, res) => {
             }
         }
 
-        // Search by participant or skill
         if (search && search.trim()) {
             const searchRegex = new RegExp(
                 escapeRegex(search.trim()),
@@ -154,14 +159,8 @@ export const getAllSessions = async (req, res) => {
                     "learner",
                     "username fullName email profileImage isActive"
                 )
-                .populate(
-                    "skill",
-                    "name category"
-                )
-                .populate(
-                    "exchangeRequest",
-                    "status message"
-                )
+                .populate("skill", "name category")
+                .populate("exchangeRequest", "status message")
                 .sort({ scheduledAt: -1 })
                 .skip((page - 1) * limit)
                 .limit(limit)
@@ -380,5 +379,143 @@ export const getSessionStatistics = async (req, res) => {
         return res.status(500).json({
             message: "Failed to fetch session statistics"
         });
+    }
+};
+
+// Cancel a scheduled session as administrator
+export const cancelSessionByAdmin = async (req, res) => {
+    let mongoSession;
+
+    try {
+        const { sessionId } = req.params;
+        const { cancellationReason } = req.body;
+
+        if (!mongoose.isValidObjectId(sessionId)) {
+            return res.status(400).json({
+                message: "Invalid session ID"
+            });
+        }
+
+        if (
+            typeof cancellationReason !== "string" ||
+            !cancellationReason.trim()
+        ) {
+            return res.status(400).json({
+                message: "Cancellation reason is required"
+            });
+        }
+
+        const reason = cancellationReason.trim();
+
+        if (reason.length > 300) {
+            return res.status(400).json({
+                message: "Cancellation reason cannot exceed 300 characters"
+            });
+        }
+
+        mongoSession = await mongoose.startSession();
+
+        let cancelledSession;
+
+        await mongoSession.withTransaction(async () => {
+            const existingSession = await Session.findOne({
+                _id: sessionId,
+                status: "SCHEDULED"
+            }).session(mongoSession);
+
+            if (!existingSession) {
+                throw new Error("SESSION_NOT_FOUND_OR_NOT_SCHEDULED");
+            }
+
+            const previousStatus = existingSession.status;
+
+            cancelledSession = await Session.findOneAndUpdate(
+                {
+                    _id: sessionId,
+                    status: "SCHEDULED"
+                },
+                {
+                    $set: {
+                        status: "CANCELLED",
+                        cancellationReason: reason,
+                        reminderSentAt: null
+                    }
+                },
+                {
+                    new: true,
+                    runValidators: true,
+                    session: mongoSession
+                }
+            );
+
+            if (!cancelledSession) {
+                throw new Error("SESSION_NOT_FOUND_OR_NOT_SCHEDULED");
+            }
+
+            await AuditLog.create(
+                [
+                    {
+                        actor: req.user._id,
+                        action: "SESSION_INTERVENTION",
+                        entityType: "SESSION",
+                        entityId: existingSession._id,
+                        details: {
+                            intervention: "ADMIN_CANCELLED_SESSION",
+                            previousStatus,
+                            newStatus: "CANCELLED",
+                            teacher: existingSession.teacher,
+                            learner: existingSession.learner
+                        },
+                        reason,
+                        ip: req.ip || "",
+                        userAgent: req.get("user-agent") || ""
+                    }
+                ],
+                {
+                    session: mongoSession
+                }
+            );
+        });
+
+        const participants = [
+            cancelledSession.teacher,
+            cancelledSession.learner
+        ];
+
+        await Promise.all(
+            participants.map((recipient) =>
+                createNotification({
+                    recipient,
+                    sender: req.user._id,
+                    type: "SESSION_CANCELLED_BY_ADMIN",
+                    title: "Session cancelled by administrator",
+                    message: `Your scheduled session was cancelled by an administrator. Reason: ${reason}`,
+                    relatedId: cancelledSession._id
+                })
+            )
+        );
+
+        return res.status(200).json({
+            message: "Session cancelled successfully by administrator",
+            session: cancelledSession
+        });
+
+    } catch (error) {
+        console.error("Admin cancel session error:", error);
+
+        if (error.message === "SESSION_NOT_FOUND_OR_NOT_SCHEDULED") {
+            return res.status(404).json({
+                message: "Session not found or is no longer scheduled"
+            });
+        }
+
+        return res.status(500).json({
+            message: "Failed to cancel session"
+        });
+
+    } finally {
+        if (mongoSession) {
+            await mongoSession.endSession();
+        }
     }
 };
