@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 import User from "../models/User.js";
@@ -61,9 +62,10 @@ export const createReview = async (req, res) => {
             });
         }
 
-        const reviewee = session.teacher.toString() === req.user._id.toString()
-            ? session.learner
-            : session.teacher;
+        const reviewee =
+            session.teacher.toString() === req.user._id.toString()
+                ? session.learner
+                : session.teacher;
 
         const existingReview = await Review.findOne({
             session: session._id,
@@ -84,7 +86,6 @@ export const createReview = async (req, res) => {
             comment: comment.trim()
         });
 
-        // Notify the user who received the review
         await createNotification({
             recipient: reviewee,
             sender: req.user._id,
@@ -113,7 +114,7 @@ export const createReview = async (req, res) => {
     }
 };
 
-// Get reviews received by a user
+// Get visible reviews received by a user
 export const getUserReviews = async (req, res) => {
     try {
         const { username } = req.params;
@@ -128,30 +129,47 @@ export const getUserReviews = async (req, res) => {
         }
 
         const page = Math.max(1, Number(req.query.page) || 1);
-        const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
+        const limit = Math.min(
+            50,
+            Math.max(1, Number(req.query.limit) || 10)
+        );
+
         const skip = (page - 1) * limit;
 
+        const reviewFilter = {
+            reviewee: user._id,
+            moderationStatus: "VISIBLE"
+        };
+
         const [reviews, total, ratingStats] = await Promise.all([
-            Review.find({ reviewee: user._id })
-                .populate("reviewer", "username fullName profileImage")
-                .populate("session", "scheduledAt skill")
+            Review.find(reviewFilter)
+                .populate(
+                    "reviewer",
+                    "username fullName profileImage"
+                )
+                .populate(
+                    "session",
+                    "scheduledAt skill"
+                )
                 .sort({ createdAt: -1 })
                 .skip(skip)
                 .limit(limit),
 
-            Review.countDocuments({ reviewee: user._id }),
+            Review.countDocuments(reviewFilter),
 
             Review.aggregate([
                 {
-                    $match: {
-                        reviewee: user._id
-                    }
+                    $match: reviewFilter
                 },
                 {
                     $group: {
                         _id: null,
-                        averageRating: { $avg: "$rating" },
-                        totalReviews: { $sum: 1 }
+                        averageRating: {
+                            $avg: "$rating"
+                        },
+                        totalReviews: {
+                            $sum: 1
+                        }
                     }
                 }
             ])
@@ -164,7 +182,9 @@ export const getUserReviews = async (req, res) => {
 
         return res.status(200).json({
             user,
-            averageRating: Number(stats.averageRating.toFixed(1)),
+            averageRating: Number(
+                stats.averageRating.toFixed(1)
+            ),
             totalReviews: stats.totalReviews,
             page,
             limit,

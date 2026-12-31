@@ -108,6 +108,18 @@ const userSchema = new mongoose.Schema(
     }
 );
 
+// Allow only one ADMIN account in the database.
+userSchema.index(
+    { role: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            role: "ADMIN"
+        },
+        name: "single_admin_unique_index"
+    }
+);
+
 const User = mongoose.model("User", userSchema);
 
 export default User;

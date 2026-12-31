@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 const notificationSchema = new mongoose.Schema(
@@ -22,7 +23,9 @@ const notificationSchema = new mongoose.Schema(
                 "REQUEST_REJECTED",
                 "NEW_MESSAGE",
                 "SESSION_REMINDER",
-                "NEW_REVIEW"
+                "NEW_REVIEW",
+                "REPORT_SUBMITTED",
+                "SESSION_CANCELLED_BY_ADMIN"
             ],
             required: true
         },

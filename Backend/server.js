@@ -23,7 +23,7 @@ import chatSocket from "./socket/chatSocket.js";
 
 import startSessionReminderScheduler from "./utils/sessionReminderScheduler.js";
 import { setIO } from "./utils/socket.js";
-
+import adminRoutes from "./routes/adminRoutes.js";
 const app = express();
 
 // Security middleware
@@ -49,6 +49,7 @@ app.use("/api/sessions", sessionRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/admin", adminRoutes);
 
 // Health check
 app.get("/", (req, res) => {

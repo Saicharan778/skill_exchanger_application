@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 const reviewSchema = new mongoose.Schema(
@@ -33,6 +34,31 @@ const reviewSchema = new mongoose.Schema(
             required: true,
             minlength: 5,
             maxlength: 1000
+        },
+
+        // Review moderation
+        moderationStatus: {
+            type: String,
+            enum: ["VISIBLE", "HIDDEN"],
+            default: "VISIBLE"
+        },
+
+        moderationReason: {
+            type: String,
+            trim: true,
+            maxlength: 500,
+            default: ""
+        },
+
+        moderatedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null
+        },
+
+        moderatedAt: {
+            type: Date,
+            default: null
         }
     },
     {
@@ -40,12 +66,17 @@ const reviewSchema = new mongoose.Schema(
     }
 );
 
+// Prevent duplicate reviews for the same session and reviewer
 reviewSchema.index(
     { session: 1, reviewer: 1 },
     { unique: true }
 );
 
+// Efficient user review retrieval
 reviewSchema.index({ reviewee: 1, createdAt: -1 });
+
+// Efficient admin moderation filtering
+reviewSchema.index({ moderationStatus: 1, createdAt: -1 });
 
 const Review = mongoose.model("Review", reviewSchema);
 
